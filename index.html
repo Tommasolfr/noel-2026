@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Un cadeau</title><link rel="apple-touch-icon" href="icons/icon-180.png"><link rel="icon" href="icons/icon-180.png">
+<style>html,body{margin:0;height:100%;background:#2b1d2e;color:#fff8ee;font:600 16px -apple-system,system-ui,sans-serif}body{display:flex;align-items:center;justify-content:center;text-align:center}form{padding:20px}input{display:block;margin:14px auto;width:min(320px,80vw);font-size:16px;padding:10px;border:0;border-radius:10px;text-align:center}button{font:inherit;padding:10px 24px;border:0;border-radius:12px;background:#e07f9d;color:#fff}[hidden]{display:none}#m{min-height:1.4em}</style>
+</head><body><form id="f" hidden><div>Le code est sur ta carte</div><input id="c" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Code"><button>Ouvrir</button><p id="m" role="status"></p></form><div id="a">Une seconde…</div>
+<script>
+(function () {
+  var f = document.getElementById('f'), c = document.getElementById('c'), m = document.getElementById('m'), a = document.getElementById('a'), N = 'cadeau-code';
+  function net(s) { return s.toLowerCase().replace(/[^a-z]/g, ''); }
+  function demande(t) { a.hidden = true; f.hidden = false; m.textContent = t || ''; }
+  async function ouvre(code) {
+    var r = await fetch('boite.bin'); if (!r.ok) throw new Error('reseau');
+    var b = new Uint8Array(await r.arrayBuffer()), k = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']);
+    k = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b.slice(0, 16), iterations: 600000 }, k, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    var h; try { h = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28) }, k, b.slice(28))); } catch (_) { throw new Error('code'); }
+    try { localStorage.setItem(N, code); } catch (_) { }
+    if (net(location.hash) !== code) history.replaceState(null, '', location.pathname + '#' + code); // l'icône de l'écran d'accueil garde ainsi le code
+    document.open(); document.write(h); document.close();
+  }
+  async function essaie(code, auto) {
+    f.hidden = true; a.hidden = false;
+    try { await ouvre(code); } catch (e) { if (e.message === 'code') { try { localStorage.removeItem(N); } catch (_) { } } demande(e.message === 'code' ? (auto ? '' : 'Ce n’est pas le bon code') : 'Pas de connexion. Réessaie dans un instant.'); }
+  }
+  f.onsubmit = function (e) { e.preventDefault(); if (net(c.value)) essaie(net(c.value)); };
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { });
+  var g = null; try { g = localStorage.getItem(N); } catch (_) { }
+  var code = net(location.hash) || g; if (code) essaie(code, true); else demande();
+})();
+</script></body></html>
